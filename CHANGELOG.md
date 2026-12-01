@@ -2,6 +2,11 @@
 
 Whiteboard follows Semantic Versioning. Version 0.x is early development.
 
+## 0.1.3 — 2026-12-02
+
+- Delete a whiteboard from the Whiteboards panel: hover a board, choose the trash icon, and confirm. Devices viewing it move to another board. The last remaining whiteboard can't be deleted.
+- Devices stop retrying a whiteboard that no longer exists and clear its local cache.
+
 ## 0.1.2 — 2026-12-01
 
 - Fixed text drawing above its box in the Mac app, which made the selection outline sit below the words.
