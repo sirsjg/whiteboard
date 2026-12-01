@@ -62,8 +62,6 @@ export const NodeView = memo(function NodeView({ node }: { node: BoardNode }) {
           )}
           <text
             x={node.type === "note" ? 20 : 0}
-            y={node.type === "note" ? 20 : 0}
-            dominantBaseline="text-before-edge"
             fill={node.type === "note" ? "#343931" : node.color}
             fontSize={node.fontSize || 22}
             fontFamily="Inter, system-ui, sans-serif"
@@ -76,7 +74,11 @@ export const NodeView = memo(function NodeView({ node }: { node: BoardNode }) {
               <tspan
                 key={i}
                 x={node.type === "note" ? 20 : 0}
-                dy={i ? (node.fontSize || 22) * 1.4 : 0}
+                y={
+                  (node.type === "note" ? 20 : 0) +
+                  firstBaseline(node.fontSize || 22) +
+                  i * (node.fontSize || 22) * LINE_HEIGHT
+                }
               >
                 {line || "\u00a0"}
               </tspan>
@@ -107,6 +109,11 @@ export const NodeView = memo(function NodeView({ node }: { node: BoardNode }) {
     </g>
   );
 });
+export const LINE_HEIGHT = 1.4;
+// Alphabetic baseline of the first line inside a 1.4 line box, matching the
+// textarea editor. dominant-baseline is avoided because WebKit ignores it on
+// <tspan> children, which drew text above its bounds.
+export const firstBaseline = (fontSize: number) => fontSize * 1.06;
 export function wrapText(text: string, width: number, fontSize: number) {
   const lines: string[] = [],
     max = Math.max(3, Math.floor(width / (fontSize * 0.55)));

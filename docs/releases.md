@@ -56,7 +56,7 @@ brew upgrade --cask sirsjg/whiteboard/whiteboard
 
 The tap uses its own repository-scoped workflow token to propose updates. It needs no cross-repository token or Apple credentials. Cask updates become installable after the owner merges the version update.
 
-Quit Whiteboard before upgrading. Homebrew installs the app in Applications and tracks its version; saved boards stay in Application Support. The cask has no data-deleting `zap` step. Homebrew does not bypass Gatekeeper and does not add an automatic updater inside Whiteboard.
+Quit Whiteboard before upgrading. Homebrew installs the app in Applications and tracks its version; saved boards stay in Application Support. The cask has no data-deleting `zap` step. Homebrew does not bypass Gatekeeper. The app checks the tap's cask version every few hours and shows "Update available" in the footer; on the Mac running a Homebrew-installed copy, clicking it runs `brew update` and `brew upgrade --cask sirsjg/whiteboard/whiteboard`, which quits the app, then reopens the new version. The output is appended to `update.log` in the data folder.
 
 ## Apple credentials
 

@@ -113,6 +113,14 @@ const saveBlob = (blob: Blob, name: string) => {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 };
 const same = equalNode;
+type UpdateStatus = {
+  version: string;
+  latest: string | null;
+  available: boolean;
+  canInstall: boolean;
+  status: "idle" | "running" | "failed";
+  error: string | null;
+};
 type BoardSummary = {
   id: string;
   name: string;
@@ -234,6 +242,7 @@ function Whiteboard({
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [boardSearch, setBoardSearch] = useState("");
   const [newBoardName, setNewBoardName] = useState("");
+  const [update, setUpdate] = useState<UpdateStatus | null>(null);
   const [info, setInfo] = useState<{ urls: string[]; ocr: boolean } | null>(
     null,
   );
@@ -316,6 +325,45 @@ function Whiteboard({
       .then(setInfo)
       .catch(() => {});
   }, []);
+  useEffect(() => {
+    let cancelled = false;
+    const load = () =>
+      fetch("/api/update")
+        .then((r) => r.json())
+        .then((u: UpdateStatus) => !cancelled && setUpdate(u))
+        .catch(() => {});
+    load();
+    // Poll quickly while Homebrew works, otherwise re-check a few times a day.
+    const timer = setInterval(
+      load,
+      update?.status === "running" ? 3000 : 60 * 60 * 1000,
+    );
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [update?.status]);
+  useEffect(() => {
+    if (update?.status === "failed" && update.error) notify(update.error);
+  }, [update?.status]);
+  async function installUpdate() {
+    if (!update?.canInstall || update.status === "running") return;
+    setUpdate({ ...update, status: "running", error: null });
+    try {
+      const res = await fetch("/api/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      if (!res.ok) throw new Error((await res.json()).error);
+      notify("Updating with Homebrew. Whiteboard will reopen when it's done.");
+    } catch (error) {
+      setUpdate({ ...update, status: "failed", error: null });
+      notify(
+        error instanceof Error ? error.message : "Could not start the update.",
+      );
+    }
+  }
   useEffect(() => {
     setTitle(board.name);
     document.title = `${board.name} — Whiteboard`;
@@ -1972,6 +2020,29 @@ function Whiteboard({
         <span className="local-note">
           <span />
           Local network
+          {update?.version && (
+            <span className="app-version">v{update.version}</span>
+          )}
+          {update?.available &&
+            (update.canInstall ? (
+              <button
+                className="update-note"
+                onClick={installUpdate}
+                disabled={update.status === "running"}
+                title={`Install Whiteboard ${update.latest} with Homebrew`}
+              >
+                <span />
+                {update.status === "running" ? "Updating…" : `Update available`}
+              </button>
+            ) : (
+              <span
+                className="update-note"
+                title={`Whiteboard ${update.latest} is available. Run: brew upgrade --cask sirsjg/whiteboard/whiteboard`}
+              >
+                <span />
+                Update available
+              </span>
+            ))}
         </span>
       </div>
       {sectionsOpen && (

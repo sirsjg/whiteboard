@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { createRecognitionService } from "./recognition.mjs";
 import { defaultDataDir, initializeStorage } from "./storage.mjs";
+import { createUpdateService } from "./update.mjs";
+import packageJson from "../package.json" with { type: "json" };
 import {
   applyOperation,
   operationSchema,
@@ -136,7 +138,31 @@ app.get("/api/info", async (_req, res) => {
     ocrModel: status.model,
     ocrApple: status.apple,
     platform: process.platform,
+    version: packageJson.version,
   });
+});
+const updates = createUpdateService({
+  version: packageJson.version,
+  logFile: path.join(data, "update.log"),
+  desktop: !!process.env.WHITEBOARD_PARENT_PID,
+});
+const isLocal = (req) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
+app.get("/api/update", async (req, res) =>
+  res.json(await updates.status(isLocal(req))),
+);
+app.post("/api/update", express.json({ limit: "1kb" }), (req, res) => {
+  // JSON-only requests force a CORS preflight, so other sites cannot trigger this.
+  if (!isLocal(req) || !req.is("application/json"))
+    return res
+      .status(403)
+      .json({ error: "Update Whiteboard from the Mac it runs on." });
+  try {
+    updates.install();
+    res.status(202).json({ status: "running" });
+  } catch (error) {
+    res.status(409).json({ error: error.message });
+  }
 });
 app.get("/api/boards", (_req, res) => res.json({ boards: listBoards() }));
 app.post(
