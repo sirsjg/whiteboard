@@ -157,12 +157,32 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem("whiteboard-active", activeBoard);
   }, [activeBoard]);
-  const selectBoard = (id: string) => {
+  const selectBoard = (id: string, replace = false) => {
     const url = new URL(location.href);
     url.searchParams.set("board", id);
-    history.pushState(null, "", url);
+    history[replace ? "replaceState" : "pushState"](null, "", url);
     setActiveBoard(id);
   };
+  const deleteBoard = async (id: string) => {
+    const response = await fetch(`/api/boards/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (!response.ok)
+      throw new Error(
+        (await response.json().catch(() => null))?.error ||
+          "Could not delete whiteboard.",
+      );
+    setBoards((current) => current.filter((b) => b.id !== id));
+  };
+  // The open board was deleted here or on another device: move to the newest one.
+  const boardGone = () =>
+    fetch("/api/boards")
+      .then((r) => r.json())
+      .then((result) => {
+        setBoards(result.boards);
+        if (result.boards[0]) selectBoard(result.boards[0].id, true);
+      })
+      .catch(() => {});
   const createBoard = async (name: string) => {
     const response = await fetch("/api/boards", {
       method: "POST",
@@ -182,6 +202,8 @@ export default function App() {
       onLibrary={setBoards}
       onSelectBoard={selectBoard}
       onCreateBoard={createBoard}
+      onDeleteBoard={deleteBoard}
+      onBoardGone={boardGone}
     />
   );
 }
@@ -191,16 +213,21 @@ function Whiteboard({
   onLibrary,
   onSelectBoard,
   onCreateBoard,
+  onDeleteBoard,
+  onBoardGone,
 }: {
   boardId: string;
   boards: BoardSummary[];
   onLibrary: (boards: BoardSummary[]) => void;
   onSelectBoard: (id: string) => void;
   onCreateBoard: (name: string) => Promise<void>;
+  onDeleteBoard: (id: string) => Promise<void>;
+  onBoardGone: () => void;
 }) {
   const [notice, setNotice] = useState("");
   const notify = useCallback((message: string) => setNotice(message), []);
-  const board = useBoard(boardId, notify, onLibrary);
+  const board = useBoard(boardId, notify, onLibrary, onBoardGone);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("pen");
   const [color, setColor] = useState(COLORS[0][1]);
   const [width, setWidth] = useState(2.5);
@@ -240,6 +267,9 @@ function Whiteboard({
   >(null);
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  useEffect(() => {
+    if (!libraryOpen) setConfirmDelete(null);
+  }, [libraryOpen]);
   const [boardSearch, setBoardSearch] = useState("");
   const [newBoardName, setNewBoardName] = useState("");
   const [update, setUpdate] = useState<UpdateStatus | null>(null);
@@ -1666,31 +1696,89 @@ function Whiteboard({
                 .filter((b) =>
                   b.name.toLowerCase().includes(boardSearch.toLowerCase()),
                 )
-                .map((b) => (
-                  <button
-                    key={b.id}
-                    className={`board-list-item ${b.id === boardId ? "current" : ""}`}
-                    aria-label={`Open ${b.name}`}
-                    aria-current={b.id === boardId ? "page" : undefined}
-                    onClick={() => {
-                      if (b.id !== boardId) onSelectBoard(b.id);
-                      setLibraryOpen(false);
-                    }}
-                  >
-                    <SquareDashed size={18} />
-                    <span>
-                      <strong>{b.name}</strong>
-                      <small>
-                        {b.count} {b.count === 1 ? "object" : "objects"} ·{" "}
-                        {new Date(b.updatedAt).toLocaleDateString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                        })}
-                      </small>
-                    </span>
-                    {b.id === boardId && <Check size={16} />}
-                  </button>
-                ))}
+                .map((b) =>
+                  confirmDelete === b.id ? (
+                    <div
+                      key={b.id}
+                      className="board-list-confirm"
+                      role="alertdialog"
+                      aria-label={`Delete ${b.name}?`}
+                    >
+                      <span>
+                        <strong>Delete “{b.name}”?</strong>
+                        <small>
+                          {b.count} {b.count === 1 ? "object" : "objects"} will
+                          be removed. This can’t be undone.
+                        </small>
+                      </span>
+                      <div>
+                        <button
+                          autoFocus
+                          onClick={() => setConfirmDelete(null)}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          className="danger"
+                          onClick={async () => {
+                            setConfirmDelete(null);
+                            try {
+                              await onDeleteBoard(b.id);
+                              notify(`Deleted “${b.name}”.`);
+                            } catch (error) {
+                              notify(
+                                error instanceof Error
+                                  ? error.message
+                                  : "Could not delete whiteboard.",
+                              );
+                            }
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div key={b.id} className="board-list-row">
+                      <button
+                        className={`board-list-item ${b.id === boardId ? "current" : ""}`}
+                        aria-label={`Open ${b.name}`}
+                        aria-current={b.id === boardId ? "page" : undefined}
+                        onClick={() => {
+                          if (b.id !== boardId) onSelectBoard(b.id);
+                          setLibraryOpen(false);
+                        }}
+                      >
+                        <SquareDashed size={18} />
+                        <span>
+                          <strong>{b.name}</strong>
+                          <small>
+                            {b.count} {b.count === 1 ? "object" : "objects"} ·{" "}
+                            {new Date(b.updatedAt).toLocaleDateString(
+                              undefined,
+                              {
+                                month: "short",
+                                day: "numeric",
+                              },
+                            )}
+                          </small>
+                        </span>
+                        {b.id === boardId && <Check size={16} />}
+                      </button>
+                      {boards.length > 1 && (
+                        <button
+                          className="board-delete"
+                          aria-label={`Delete ${b.name}`}
+                          title="Delete whiteboard"
+                          disabled={offline}
+                          onClick={() => setConfirmDelete(b.id)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  ),
+                )}
               {!boards.some((b) =>
                 b.name.toLowerCase().includes(boardSearch.toLowerCase()),
               ) && <p className="no-boards">No whiteboards found.</p>}

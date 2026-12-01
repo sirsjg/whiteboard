@@ -1588,3 +1588,76 @@ button.update-note:disabled {
     white-space: normal;
   }
 }
+.board-list-row {
+  position: relative;
+}
+.board-delete {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: #a9b2a3;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.board-list-row:hover .board-delete,
+.board-delete:focus-visible {
+  opacity: 1;
+}
+.board-list-row:hover .board-list-item > svg:last-child {
+  visibility: hidden;
+}
+.board-delete:hover:not(:disabled) {
+  color: #b5533f;
+  background: #f8ece8;
+}
+@media (hover: none) {
+  .board-delete {
+    opacity: 0.7;
+  }
+  .board-list-item.current > svg:last-child {
+    display: none;
+  }
+}
+.board-list-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 7px;
+  padding: 12px 10px;
+  background: #fbf3f0;
+}
+.board-list-confirm strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: #7d4537;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.board-list-confirm small {
+  display: block;
+  font-size: 11px;
+  margin-top: 5px;
+  color: #a5857b;
+}
+.board-list-confirm > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.board-list-confirm button {
+  font-size: 12px;
+  padding: 6px 11px;
+  border-radius: 6px;
+  color: #6e7a6a;
+  background: #fff;
+}
+.board-list-confirm button.danger {
+  color: #fff;
+  background: #b5533f;
+}

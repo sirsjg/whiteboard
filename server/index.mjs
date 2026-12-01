@@ -194,6 +194,34 @@ app.post(
     }
   },
 );
+app.delete("/api/boards/:id", (req, res) => {
+  const board = validId(req.params.id) ? boards.get(req.params.id) : undefined;
+  if (!board)
+    return res.status(404).json({ error: "This whiteboard does not exist." });
+  if (boards.size <= 1)
+    return res.status(409).json({ error: "Keep at least one whiteboard." });
+  enqueue(async () => {
+    try {
+      // Stop queued edits from writing the board back after it is removed.
+      board.deleted = true;
+      await fs.rm(path.join(data, "boards", board.id + ".json"), {
+        force: true,
+      });
+      boards.delete(board.id);
+      for (const client of wss.clients)
+        if (client.boardId === board.id) {
+          client.send(JSON.stringify({ type: "deleted" }));
+          client.close(4004, "Board deleted");
+        }
+      libraryChanged();
+      res.status(204).end();
+    } catch (error) {
+      board.deleted = false;
+      console.error("Could not delete board:", error.message);
+      res.status(500).json({ error: "Could not delete this whiteboard." });
+    }
+  });
+});
 app.get("/api/board", (req, res) => {
   const board = getBoard(req, res);
   if (board) res.json({ name: board.name, nodes: [...board.nodes.values()] });
@@ -342,6 +370,7 @@ function enqueue(work) {
     .catch((error) => console.error("Board operation failed:", error));
 }
 async function persist(board, nextNodes, nextName, nextSeen, updatedAt) {
+  if (board.deleted) throw new Error("This whiteboard was deleted.");
   const snapshot = JSON.stringify({
     name: nextName,
     nodes: [...nextNodes.values()],

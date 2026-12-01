@@ -14,6 +14,7 @@ export function useBoard(
   onLibrary: (
     boards: { id: string; name: string; updatedAt: string; count: number }[],
   ) => void,
+  onGone: () => void,
 ) {
   const cacheKey = `whiteboard-cache:${boardId}`,
     pendingKey = `whiteboard-pending:${boardId}`;
@@ -34,6 +35,8 @@ export function useBoard(
   const ready = useRef(false);
   const errors = useRef(onError);
   errors.current = onError;
+  const gone = useRef(onGone);
+  gone.current = onGone;
   const refresh = () => {
     const merged = new Map(authoritative.current);
     for (const op of pending.current) {
@@ -116,6 +119,15 @@ export function useBoard(
             return next;
           });
         else if (message.type === "error") errors.current(message.error);
+        else if (message.type === "deleted" || message.type === "missing") {
+          // The board no longer exists: stop reconnecting and drop local copies.
+          stopped = true;
+          pending.current = [];
+          localStorage.removeItem(cacheKey);
+          localStorage.removeItem(`whiteboard-view:${boardId}`);
+          sessionStorage.removeItem(pendingKey);
+          gone.current();
+        }
       };
       ws.onclose = () => {
         ready.current = false;

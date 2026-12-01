@@ -332,3 +332,56 @@ test("LAN sync, durable commits, reconnection, attachments, portable backup and 
     await rm(dir, { recursive: true, force: true });
   }
 });
+test("deleting a whiteboard removes it everywhere and keeps at least one", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "whiteboard-test-")),
+    port = await freePort();
+  let child;
+  const sockets = [];
+  const api = (p, init) => fetch(`http://localhost:${port}${p}`, init);
+  try {
+    child = await start(dir, port);
+    assert.equal(
+      (await api("/api/boards/default", { method: "DELETE" })).status,
+      409,
+    );
+    const created = await (
+      await api("/api/boards", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Scratch" }),
+      })
+    ).json();
+    const viewer = connect(port, undefined, created.id),
+      library = connect(port);
+    sockets.push(viewer.socket, library.socket);
+    await Promise.all([viewer.next("snapshot"), library.next("snapshot")]);
+    assert.equal(
+      (await api(`/api/boards/${created.id}`, { method: "DELETE" })).status,
+      204,
+    );
+    await viewer.next("deleted");
+    const update = await library.next("library");
+    assert.deepEqual(
+      update.boards.map((b) => b.id),
+      ["default"],
+    );
+    await assert.rejects(
+      readFile(path.join(dir, "boards", created.id + ".json")),
+    );
+    assert.equal(
+      (await api(`/api/boards/${created.id}`, { method: "DELETE" })).status,
+      404,
+    );
+    await stop(child);
+    child = await start(dir, port);
+    const after = await (await api("/api/boards")).json();
+    assert.deepEqual(
+      after.boards.map((b) => b.id),
+      ["default"],
+    );
+  } finally {
+    for (const socket of sockets) socket.terminate();
+    if (child) await stop(child);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
