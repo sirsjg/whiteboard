@@ -2,6 +2,10 @@
 
 Whiteboard follows Semantic Versioning. Version 0.x is early development.
 
+## Unreleased
+
+- Fixed "Update available" not restarting Whiteboard: Homebrew won't quit an app it runs inside, so the updater now closes the app and its server itself, waits for both to exit, and reopens the new version.
+
 ## 0.1.3 — 2026-12-02
 
 - Delete a whiteboard from the Whiteboards panel: hover a board, choose the trash icon, and confirm. Devices viewing it move to another board. The last remaining whiteboard can't be deleted.

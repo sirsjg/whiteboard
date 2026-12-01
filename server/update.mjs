@@ -24,7 +24,8 @@ export function isNewer(latest, current) {
   return false;
 }
 
-export function createUpdateService({ version, logFile, desktop }) {
+export function createUpdateService({ version, logFile, appPid }) {
+  const desktop = Number.isInteger(appPid) && appPid > 1;
   const brew = BREW_PATHS.find((p) => existsSync(p));
   // Only offer in-place upgrades when Homebrew manages this copy of the app.
   const managed =
@@ -73,13 +74,23 @@ export function createUpdateService({ version, logFile, desktop }) {
     if (!managed)
       throw new Error("This copy of Whiteboard is not managed by Homebrew.");
     if (state.status === "running") return;
-    // Homebrew quits the app while replacing it, which ends this server, so the
-    // upgrade runs in its own detached process group and reopens the new version.
-    const script = [
-      `"$BREW" update`,
-      `"$BREW" upgrade --cask ${CASK}`,
-      `open -b ${BUNDLE_ID}`,
-    ].join(" && ");
+    // Homebrew will not quit an app it is launched from, so it only swaps the
+    // bundle. The script then ends this app and its server itself, waits for
+    // both to exit so the new app cannot reuse the old server, and reopens.
+    // It runs detached so it survives this server shutting down.
+    const script = `
+      "$BREW" update && "$BREW" upgrade --cask ${CASK} || exit 1
+      echo "==> Restarting Whiteboard"
+      kill -TERM "$APP_PID" "$SERVER_PID" 2>/dev/null
+      i=0
+      while { kill -0 "$APP_PID" || kill -0 "$SERVER_PID"; } 2>/dev/null; do
+        i=$((i + 1))
+        [ "$i" -gt 75 ] && kill -KILL "$APP_PID" "$SERVER_PID" 2>/dev/null
+        [ "$i" -gt 100 ] && break
+        sleep 0.2
+      done
+      open -b ${BUNDLE_ID}
+    `;
     const child = spawn("/bin/sh", ["-c", `{ ${script}; } >>"$LOG" 2>&1`], {
       detached: true,
       stdio: "ignore",
@@ -87,6 +98,8 @@ export function createUpdateService({ version, logFile, desktop }) {
         ...process.env,
         BREW: brew,
         LOG: logFile,
+        APP_PID: String(appPid),
+        SERVER_PID: String(process.pid),
         HOMEBREW_NO_INSTALL_CLEANUP: "1",
         PATH: `${path.dirname(brew)}:/usr/bin:/bin:/usr/sbin:/sbin`,
       },

@@ -144,7 +144,7 @@ app.get("/api/info", async (_req, res) => {
 const updates = createUpdateService({
   version: packageJson.version,
   logFile: path.join(data, "update.log"),
-  desktop: !!process.env.WHITEBOARD_PARENT_PID,
+  appPid: Number(process.env.WHITEBOARD_PARENT_PID),
 });
 const isLocal = (req) =>
   ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
