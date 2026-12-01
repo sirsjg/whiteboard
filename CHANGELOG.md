@@ -2,7 +2,7 @@
 
 Whiteboard follows Semantic Versioning. Version 0.x is early development.
 
-## Unreleased
+## 0.1.2 — 2026-12-01
 
 - Fixed text drawing above its box in the Mac app, which made the selection outline sit below the words.
 - Shows the app version in the footer, with an "Update available" link that upgrades the Homebrew install in place and reopens Whiteboard.
