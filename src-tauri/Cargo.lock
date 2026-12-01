@@ -4116,7 +4116,7 @@ dependencies = [
 
 [[package]]
 name = "whiteboard-desktop"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "libc",
  "serde_json",

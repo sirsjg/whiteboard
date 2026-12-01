@@ -2,7 +2,7 @@
 
 Whiteboard follows Semantic Versioning. Version 0.x is early development.
 
-## Unreleased
+## 0.1.4 — 2026-12-02
 
 - Fixed "Update available" not restarting Whiteboard: Homebrew won't quit an app it runs inside, so the updater now closes the app and its server itself, waits for both to exit, and reopens the new version.
 
