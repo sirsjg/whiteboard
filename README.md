@@ -29,7 +29,7 @@ Whiteboard is a simple place to draw, paste images, make notes, and organise pro
 
 Your boards save on your Mac. There is no account to create, subscription to manage, or cloud service to set up.
 
-[![A dark zigzag scribble drawn on Whiteboard appears live on the iPhone inset at the bottom right](docs/screenshots/sync.gif)](docs/screenshots/sync.png)
+[![A dark zigzag scribble and a yellow highlighter wave drawn on Whiteboard appear live on the iPhone inset at the bottom right](docs/screenshots/sync.gif)](docs/screenshots/sync.png)
 
 <p align="center"><sub>Live drawing on the same board, synced over the local network. <a href="docs/screenshots/sync.png">View still image</a>.</sub></p>
 
