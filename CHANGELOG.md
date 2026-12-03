@@ -2,9 +2,10 @@
 
 Whiteboard follows Semantic Versioning. Version 0.x is early development.
 
-## Unreleased
+## 0.1.5 — 2026-12-03
 
 - Bold, italic and underline for text and sticky notes. While editing, ⌘B, ⌘I and ⌘U (or Ctrl) format the selected words or what you type next; with text boxes selected, they toggle the style for the whole box. Formatting syncs to other devices and appears in PNG exports.
+- README demo now draws a pen scribble and a highlighter wave, with the iPhone keeping both strokes.
 
 ## 0.1.4 — 2026-12-02
 
