@@ -1,6 +1,8 @@
 import { memo } from "react";
 import { FileText } from "lucide-react";
 import type { BoardNode } from "./model";
+import { runsOf, wrapLines, wrapText } from "./richText";
+export { wrapText };
 import { pathOf, boundsOf } from "./geometry";
 export const NodeView = memo(function NodeView({ node }: { node: BoardNode }) {
   return (
@@ -65,24 +67,45 @@ export const NodeView = memo(function NodeView({ node }: { node: BoardNode }) {
             fill={node.type === "note" ? "#343931" : node.color}
             fontSize={node.fontSize || 22}
             fontFamily="Inter, system-ui, sans-serif"
+            xmlSpace="preserve"
+            style={{ whiteSpace: "pre" }}
           >
-            {wrapText(
+            {wrapLines(
               node.text || "",
               node.w - (node.type === "note" ? 40 : 0),
               node.fontSize || 22,
-            ).map((line, i) => (
-              <tspan
-                key={i}
-                x={node.type === "note" ? 20 : 0}
-                y={
-                  (node.type === "note" ? 20 : 0) +
-                  firstBaseline(node.fontSize || 22) +
-                  i * (node.fontSize || 22) * LINE_HEIGHT
-                }
-              >
-                {line || "\u00a0"}
-              </tspan>
-            ))}
+            ).map((line, i) => {
+              const runs = runsOf(
+                node.text || "",
+                node.marks,
+                line.start,
+                line.end,
+              );
+              return (
+                <tspan
+                  key={i}
+                  x={node.type === "note" ? 20 : 0}
+                  y={
+                    (node.type === "note" ? 20 : 0) +
+                    firstBaseline(node.fontSize || 22) +
+                    i * (node.fontSize || 22) * LINE_HEIGHT
+                  }
+                >
+                  {runs.length
+                    ? runs.map((run, k) => (
+                        <tspan
+                          key={k}
+                          fontWeight={run.b ? 700 : undefined}
+                          fontStyle={run.i ? "italic" : undefined}
+                          textDecoration={run.u ? "underline" : undefined}
+                        >
+                          {run.text}
+                        </tspan>
+                      ))
+                    : "\u00a0"}
+                </tspan>
+              );
+            })}
           </text>
         </>
       )}
@@ -114,36 +137,8 @@ export const LINE_HEIGHT = 1.4;
 // textarea editor. dominant-baseline is avoided because WebKit ignores it on
 // <tspan> children, which drew text above its bounds.
 export const firstBaseline = (fontSize: number) => fontSize * 1.06;
-export function wrapText(text: string, width: number, fontSize: number) {
-  const lines: string[] = [],
-    max = Math.max(3, Math.floor(width / (fontSize * 0.55)));
-  for (const paragraph of text.split("\n")) {
-    if (!paragraph) {
-      lines.push("");
-      continue;
-    }
-    let line = "";
-    for (const word of paragraph.split(" ")) {
-      if (line && line.length + word.length + 1 > max) {
-        lines.push(line);
-        line = "";
-      }
-      if (word.length > max) {
-        if (line) {
-          lines.push(line);
-          line = "";
-        }
-        for (let i = 0; i < word.length; i += max) {
-          const piece = word.slice(i, i + max);
-          if (piece.length === max) lines.push(piece);
-          else line = piece;
-        }
-      } else line += (line ? " " : "") + word;
-    }
-    if (line) lines.push(line);
-  }
-  return lines;
-}
+const canvasFont = (run: { b: boolean; i: boolean }, size: number) =>
+  `${run.i ? "italic " : ""}${run.b ? "700 " : ""}${size}px system-ui`;
 export async function rasterize(
   nodes: BoardNode[],
   padding = 24,
@@ -206,14 +201,28 @@ export async function rasterize(
       }
       const fontSize =
         n.type === "frame" || n.type === "file" ? 15 : n.fontSize || 22;
-      ctx.font = `${fontSize}px system-ui`;
       ctx.textBaseline = "top";
       ctx.fillStyle = n.type === "note" ? "#343931" : n.color;
       const offset =
         n.type === "note" || n.type === "frame" || n.type === "file" ? 20 : 0;
-      wrapText(n.text || n.name || "", n.w - offset * 2, fontSize).forEach(
-        (line, i) => ctx.fillText(line, offset, offset + i * fontSize * 1.4),
-      );
+      const content = n.text || n.name || "";
+      wrapLines(content, n.w - offset * 2, fontSize).forEach((line, i) => {
+        let x = offset;
+        const y = offset + i * fontSize * LINE_HEIGHT;
+        for (const run of runsOf(content, n.marks, line.start, line.end)) {
+          ctx.font = canvasFont(run, fontSize);
+          ctx.fillText(run.text, x, y);
+          const width = ctx.measureText(run.text).width;
+          if (run.u)
+            ctx.fillRect(
+              x,
+              y + fontSize * 0.95,
+              width,
+              Math.max(1, fontSize / 15),
+            );
+          x += width;
+        }
+      });
     }
     ctx.restore();
   }

@@ -1,3 +1,5 @@
+import type { Mark } from "./richText.ts";
+export type { Mark };
 export type Point = { x: number; y: number; p?: number };
 export type BoardNode = {
   id: string;
@@ -13,6 +15,7 @@ export type BoardNode = {
   url?: string;
   name?: string;
   fontSize?: number;
+  marks?: Mark[];
 };
 export type Tool =
   | "select"

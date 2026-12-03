@@ -23,6 +23,18 @@ export const nodeSchema = z.object({
     .optional(),
   name: z.string().max(500).optional(),
   fontSize: z.number().min(8).max(300).optional(),
+  marks: z
+    .array(
+      z.object({
+        s: z.number().int().min(0).max(100000),
+        e: z.number().int().min(0).max(100000),
+        b: z.boolean().optional(),
+        i: z.boolean().optional(),
+        u: z.boolean().optional(),
+      }),
+    )
+    .max(20000)
+    .optional(),
 });
 export const operationSchema = z.object({
   type: z.literal("commit"),

@@ -16,6 +16,8 @@ export function equalNode(
         })
       )
         return false;
+    } else if (key === "marks") {
+      if (JSON.stringify(a.marks) !== JSON.stringify(b.marks)) return false;
     } else if (a[key] !== b[key]) return false;
   }
   return true;

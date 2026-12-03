@@ -581,6 +581,27 @@ button.update-note:disabled {
   line-height: 1.4;
   min-height: 40px;
 }
+.rich-editor {
+  display: block;
+  width: 100%;
+  outline: none;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: Inter, system-ui, sans-serif;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.rich-editor.empty::before {
+  content: attr(data-placeholder);
+  color: #b4bbae;
+  pointer-events: none;
+  position: absolute;
+}
+.rich-editor b {
+  font-weight: 700;
+}
 .text-editor textarea:focus-visible {
   outline: none;
 }

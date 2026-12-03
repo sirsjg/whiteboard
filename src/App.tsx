@@ -56,6 +56,15 @@ import {
   strokeFromPoints,
 } from "./geometry";
 import { NodeView, rasterize, wrapText } from "./render";
+import {
+  fromDom,
+  hasAll,
+  normalizeMarks,
+  setAll,
+  toHtml,
+  type Mark,
+  type StyleKey,
+} from "./richText";
 import "./style.css";
 
 const COLORS = [
@@ -260,6 +269,7 @@ function Whiteboard({
   const [editor, setEditor] = useState<{
     node: BoardNode;
     value: string;
+    marks?: Mark[];
     isNew: boolean;
   } | null>(null);
   const [panel, setPanel] = useState<
@@ -299,7 +309,8 @@ function Whiteboard({
   const svgRef = useRef<SVGSVGElement>(null),
     fileRef = useRef<HTMLInputElement>(null),
     importRef = useRef<HTMLInputElement>(null),
-    editorRef = useRef<HTMLTextAreaElement>(null);
+    editorRef = useRef<HTMLTextAreaElement>(null),
+    richRef = useRef<HTMLDivElement>(null);
   const spaceDown = useRef(false),
     lastPreview = useRef(0),
     lastCursor = useRef(0);
@@ -405,10 +416,22 @@ function Whiteboard({
     }
   }, [notice]);
   useEffect(() => {
-    if (editor) {
+    if (!editor) return;
+    const rich = richRef.current;
+    if (!rich) {
       editorRef.current?.focus();
       if (editor.isNew) editorRef.current?.select();
+      return;
     }
+    // The rich editor is uncontrolled: fill it once, then read it back on input.
+    rich.innerHTML = toHtml(editor.value, editor.marks);
+    rich.focus();
+    const range = document.createRange();
+    range.selectNodeContents(rich);
+    if (!editor.isNew) range.collapse(false);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
   }, [editor?.node.id]);
   useEffect(() => {
     if (panel === "connect" && info?.urls[0])
@@ -708,14 +731,24 @@ function Whiteboard({
     }
   }
   function edit(node: BoardNode, isNew = false) {
-    setEditor({ node, value: node.text || "", isNew });
+    setEditor({ node, value: node.text || "", marks: node.marks, isNew });
     setSelection([node.id]);
+  }
+  function syncRichEditor() {
+    const rich = richRef.current;
+    if (!rich) return;
+    const { text, marks } = fromDom(rich);
+    setEditor((current) => current && { ...current, value: text, marks });
   }
   function finishEdit(cancel = false) {
     if (!editor) return;
     const value = editor.value.trimEnd();
     if (!cancel && value.trim()) {
-      const node = { ...editor.node, text: value };
+      const node: BoardNode = { ...editor.node, text: value };
+      const marks =
+        node.type === "frame" ? undefined : normalizeMarks(value, editor.marks);
+      if (marks) node.marks = marks;
+      else delete node.marks;
       if (node.type !== "frame")
         node.h = Math.max(
           node.type === "note" ? 160 : 32,
@@ -1240,6 +1273,29 @@ function Whiteboard({
       if (modifier && e.key.toLowerCase() === "d") {
         e.preventDefault();
         duplicate();
+        return;
+      }
+      const format = (
+        { b: "b", i: "i", u: "u" } as Record<string, StyleKey | undefined>
+      )[e.key.toLowerCase()];
+      if (modifier && format && !e.altKey && !e.shiftKey) {
+        const targets = selectedNodes().filter(
+          (n) => (n.type === "text" || n.type === "note") && n.text,
+        );
+        if (targets.length) {
+          e.preventDefault();
+          const on = !targets.every((n) => hasAll(n.text!, n.marks, format));
+          commit(
+            targets.map((n) => {
+              const next: BoardNode = {
+                ...n,
+                marks: setAll(n.text!, n.marks, format, on),
+              };
+              if (!next.marks) delete next.marks;
+              return next;
+            }),
+          );
+        }
         return;
       }
       if (modifier && e.key.toLowerCase() === "a") {
@@ -1978,48 +2034,91 @@ function Whiteboard({
                   : 0,
           }}
         >
-          <textarea
-            ref={editorRef}
-            aria-label={
-              editor.node.type === "frame" ? "Section name" : "Edit text"
-            }
-            placeholder={
-              editor.node.type === "note" ? "Note text" : "Start typing…"
-            }
-            value={editor.value}
-            onChange={(e) => setEditor({ ...editor, value: e.target.value })}
-            onBlur={() => finishEdit()}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                finishEdit(true);
+          {editor.node.type === "frame" ? (
+            <textarea
+              ref={editorRef}
+              aria-label="Section name"
+              placeholder="Start typing…"
+              value={editor.value}
+              onChange={(e) => setEditor({ ...editor, value: e.target.value })}
+              onBlur={() => finishEdit()}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  finishEdit(true);
+                }
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  finishEdit();
+                }
+              }}
+              style={{ minHeight: 28 * view.z }}
+            />
+          ) : (
+            <div
+              ref={richRef}
+              className={`rich-editor ${editor.value ? "" : "empty"}`}
+              contentEditable
+              role="textbox"
+              aria-multiline="true"
+              aria-label="Edit text"
+              data-placeholder={
+                editor.node.type === "note" ? "Note text" : "Start typing…"
               }
-              if (
-                e.key === "Enter" &&
-                (e.metaKey || e.ctrlKey || editor.node.type === "frame")
-              ) {
+              spellCheck
+              onInput={syncRichEditor}
+              onBlur={() => finishEdit()}
+              onPaste={(e) => {
                 e.preventDefault();
-                finishEdit();
-              }
-            }}
-            style={{
-              minHeight:
-                (editor.node.type === "frame"
-                  ? 28
-                  : Math.max(
-                      editor.node.h,
-                      wrapText(
-                        editor.value,
-                        editor.node.w - 40,
-                        editor.node.fontSize || 22,
-                      ).length *
-                        (editor.node.fontSize || 22) *
-                        1.4,
-                    )) * view.z,
-            }}
-          />
+                document.execCommand(
+                  "insertText",
+                  false,
+                  e.clipboardData.getData("text/plain"),
+                );
+              }}
+              onDrop={(e) => e.preventDefault()}
+              onKeyDown={(e) => {
+                const modifier = e.metaKey || e.ctrlKey;
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  finishEdit(true);
+                  return;
+                }
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (modifier) finishEdit();
+                  else document.execCommand("insertLineBreak");
+                  return;
+                }
+                const command =
+                  modifier && !e.altKey && !e.shiftKey
+                    ? (
+                        {
+                          b: "bold",
+                          i: "italic",
+                          u: "underline",
+                        } as Record<string, string | undefined>
+                      )[e.key.toLowerCase()]
+                    : undefined;
+                if (command) {
+                  e.preventDefault();
+                  document.execCommand(command);
+                  syncRichEditor();
+                }
+              }}
+              style={{
+                minHeight:
+                  Math.max(
+                    editor.node.h - (editor.node.type === "note" ? 40 : 0),
+                    (editor.node.fontSize || 22) * 1.4,
+                  ) * view.z,
+              }}
+            />
+          )}
           <span className="editor-hint">
-            Click outside to save · Esc to cancel
+            {editor.node.type === "frame"
+              ? "Click outside to save · Esc to cancel"
+              : "⌘B bold · ⌘I italic · ⌘U underline · Click outside to save · Esc to cancel"}
           </span>
         </div>
       )}
@@ -2470,6 +2569,9 @@ function Whiteboard({
                   </span>
                   <span>
                     Select all<kbd>⌘ A</kbd>
+                  </span>
+                  <span>
+                    Bold / italic / underline<kbd>⌘ B / I / U</kbd>
                   </span>
                   <span>
                     Fit board<kbd>0</kbd>

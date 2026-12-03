@@ -2,6 +2,10 @@
 
 Whiteboard follows Semantic Versioning. Version 0.x is early development.
 
+## Unreleased
+
+- Bold, italic and underline for text and sticky notes. While editing, ⌘B, ⌘I and ⌘U (or Ctrl) format the selected words or what you type next; with text boxes selected, they toggle the style for the whole box. Formatting syncs to other devices and appears in PNG exports.
+
 ## 0.1.4 — 2026-12-02
 
 - Fixed "Update available" not restarting Whiteboard: Homebrew won't quit an app it runs inside, so the updater now closes the app and its server itself, waits for both to exit, and reopens the new version.
